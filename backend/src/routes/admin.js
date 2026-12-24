@@ -5,7 +5,9 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 
 const router = express.Router();
-router.use(requireAuth, requireRole('admin'));
+router.use(requireAuth, requireRole('admin', 'manager'));
+
+const adminOnly = requireRole('admin');
 
 const ALLOWED_ORDER_STATUSES = [
   'PLACED',
@@ -19,7 +21,7 @@ const ALLOWED_ORDER_STATUSES = [
   'CANCELLED',
 ];
 
-router.get('/dashboard', async (_req, res, next) => {
+router.get('/dashboard', adminOnly, async (_req, res, next) => {
   try {
     const [users, shops, products, orders, subscriptions, ads, payouts, expenses] = await Promise.all([
       store.getAll('users'),
@@ -152,7 +154,7 @@ router.patch('/orders/:id/status', validateBody(updateOrderStatusSchema), async 
 });
 
 // SHOPS / HOTELS MANAGEMENT
-router.get('/shops', async (_req, res, next) => {
+router.get('/shops', adminOnly, async (_req, res, next) => {
   try {
     const [shops, users, categories] = await Promise.all([
       store.getAll('shops'),
@@ -190,7 +192,7 @@ const createShopAdminSchema = z.object({
   is_featured: z.boolean().optional().default(false),
 });
 
-router.post('/shops', validateBody(createShopAdminSchema), async (req, res, next) => {
+router.post('/shops', adminOnly, validateBody(createShopAdminSchema), async (req, res, next) => {
   try {
     const shop = {
       id: newId('shop'),
@@ -225,7 +227,7 @@ const updateShopAdminSchema = z.object({
   subscription_status: z.enum(['trial', 'active', 'expired', 'suspended']).optional(),
 });
 
-router.patch('/shops/:id', validateBody(updateShopAdminSchema), async (req, res, next) => {
+router.patch('/shops/:id', adminOnly, validateBody(updateShopAdminSchema), async (req, res, next) => {
   try {
     const updated = await store.update('shops', req.params.id, req.body);
     if (!updated) return res.status(404).json({ error: 'Shop not found.' });
@@ -236,7 +238,7 @@ router.patch('/shops/:id', validateBody(updateShopAdminSchema), async (req, res,
 });
 
 // ITEMS / PRODUCTS MANAGEMENT (Idli, Puri, Prices, Images, Availability)
-router.get('/products', async (req, res, next) => {
+router.get('/products', adminOnly, async (req, res, next) => {
   try {
     const [products, shops] = await Promise.all([store.getAll('products'), store.getAll('shops')]);
     const shopMap = Object.fromEntries(shops.map((s) => [s.id, s]));
@@ -265,7 +267,7 @@ const createProductSchema = z.object({
   is_available: z.boolean().optional().default(true),
 });
 
-router.post('/products', validateBody(createProductSchema), async (req, res, next) => {
+router.post('/products', adminOnly, validateBody(createProductSchema), async (req, res, next) => {
   try {
     const shop = await store.findOne('shops', (s) => s.id === req.body.shop_id);
     if (!shop) return res.status(404).json({ error: 'Selected hotel/shop not found.' });
@@ -294,7 +296,7 @@ const updateProductSchema = z.object({
   is_available: z.boolean().optional(),
 });
 
-router.patch('/products/:id', validateBody(updateProductSchema), async (req, res, next) => {
+router.patch('/products/:id', adminOnly, validateBody(updateProductSchema), async (req, res, next) => {
   try {
     const updated = await store.update('products', req.params.id, req.body);
     if (!updated) return res.status(404).json({ error: 'Item not found.' });
@@ -304,7 +306,7 @@ router.patch('/products/:id', validateBody(updateProductSchema), async (req, res
   }
 });
 
-router.delete('/products/:id', async (req, res, next) => {
+router.delete('/products/:id', adminOnly, async (req, res, next) => {
   try {
     const removed = await store.remove('products', req.params.id);
     if (!removed) return res.status(404).json({ error: 'Item not found.' });
@@ -315,7 +317,7 @@ router.delete('/products/:id', async (req, res, next) => {
 });
 
 // USERS
-router.get('/users', async (_req, res, next) => {
+router.get('/users', adminOnly, async (_req, res, next) => {
   try {
     const users = await store.getAll('users');
     res.json({
@@ -326,12 +328,12 @@ router.get('/users', async (_req, res, next) => {
   }
 });
 
-router.patch('/users/:id', async (req, res, next) => {
+router.patch('/users/:id', adminOnly, async (req, res, next) => {
   try {
     const { is_active, role } = req.body;
     const patch = {};
     if (typeof is_active === 'boolean') patch.is_active = is_active;
-    if (role && ['customer', 'delivery', 'admin'].includes(role)) patch.role = role;
+    if (role && ['customer', 'delivery', 'manager', 'admin'].includes(role)) patch.role = role;
     const updated = await store.update('users', req.params.id, patch);
     if (!updated) return res.status(404).json({ error: 'User not found.' });
     const { password_hash: _pw, ...safe } = updated;
@@ -342,7 +344,7 @@ router.patch('/users/:id', async (req, res, next) => {
 });
 
 // CATEGORIES
-router.get('/categories', async (_req, res, next) => {
+router.get('/categories', adminOnly, async (_req, res, next) => {
   try {
     const categories = await store.getAll('categories');
     res.json({ categories });
@@ -351,7 +353,7 @@ router.get('/categories', async (_req, res, next) => {
   }
 });
 
-router.post('/categories', async (req, res, next) => {
+router.post('/categories', adminOnly, async (req, res, next) => {
   try {
     const { name_en, name_kn, icon = 'store', image_url = '' } = req.body;
     if (!name_en || !name_kn) {
@@ -376,10 +378,21 @@ router.post('/categories', async (req, res, next) => {
   }
 });
 
-router.patch('/categories/:id', async (req, res, next) => {
+router.patch('/categories/:id', adminOnly, async (req, res, next) => {
   try {
+    const prev = await store.findOne('categories', (c) => c.id === req.params.id);
+    if (!prev) return res.status(404).json({ error: 'Category not found.' });
     const updated = await store.update('categories', req.params.id, req.body);
-    if (!updated) return res.status(404).json({ error: 'Category not found.' });
+    if (prev.is_active === false && updated.is_active === true) {
+      await store.insert('notifications', {
+        id: newId('ntf'),
+        title: `${updated.name_en} is now available!`,
+        message: `You can now order from ${updated.name_en} on TownKart.`,
+        category_id: updated.id,
+        category_name: updated.name_en,
+        created_at: new Date().toISOString(),
+      });
+    }
     res.json({ category: updated });
   } catch (err) {
     next(err);
@@ -387,7 +400,7 @@ router.patch('/categories/:id', async (req, res, next) => {
 });
 
 // PAYOUTS, EXPENSES, ADS, COMPLAINTS, SETTINGS
-router.get('/payouts', async (_req, res, next) => {
+router.get('/payouts', adminOnly, async (_req, res, next) => {
   try {
     const [payouts, users] = await Promise.all([store.getAll('delivery_payouts'), store.getAll('users')]);
     const userMap = Object.fromEntries(users.map((u) => [u.id, u]));
@@ -403,7 +416,7 @@ router.get('/payouts', async (_req, res, next) => {
   }
 });
 
-router.patch('/payouts/:id/pay', async (req, res, next) => {
+router.patch('/payouts/:id/pay', adminOnly, async (req, res, next) => {
   try {
     const updated = await store.update('delivery_payouts', req.params.id, {
       status: 'paid',
@@ -416,7 +429,7 @@ router.patch('/payouts/:id/pay', async (req, res, next) => {
   }
 });
 
-router.get('/expenses', async (_req, res, next) => {
+router.get('/expenses', adminOnly, async (_req, res, next) => {
   try {
     const expenses = await store.getAll('platform_expenses');
     res.json({ expenses: expenses.sort((a, b) => new Date(b.created_at) - new Date(a.created_at)) });
@@ -425,7 +438,7 @@ router.get('/expenses', async (_req, res, next) => {
   }
 });
 
-router.post('/expenses', async (req, res, next) => {
+router.post('/expenses', adminOnly, async (req, res, next) => {
   try {
     const { title, category = 'operations', amount_inr, incurred_date, notes = '' } = req.body;
     if (!title || Number(amount_inr) < 0) {
@@ -447,7 +460,7 @@ router.post('/expenses', async (req, res, next) => {
   }
 });
 
-router.get('/ads', async (_req, res, next) => {
+router.get('/ads', adminOnly, async (_req, res, next) => {
   try {
     const ads = await store.getAll('promotional_ads');
     res.json({ ads });
@@ -456,7 +469,7 @@ router.get('/ads', async (_req, res, next) => {
   }
 });
 
-router.post('/ads', async (req, res, next) => {
+router.post('/ads', adminOnly, async (req, res, next) => {
   try {
     const { title, subtitle = '', shop_id = null, town = 'Guledgudda', badge_text = 'Sponsored', monthly_fee_inr = 499 } = req.body;
     if (!title) return res.status(400).json({ error: 'Ad title is required.' });
@@ -478,7 +491,7 @@ router.post('/ads', async (req, res, next) => {
   }
 });
 
-router.patch('/ads/:id', async (req, res, next) => {
+router.patch('/ads/:id', adminOnly, async (req, res, next) => {
   try {
     const updated = await store.update('promotional_ads', req.params.id, req.body);
     if (!updated) return res.status(404).json({ error: 'Ad not found.' });
@@ -488,7 +501,7 @@ router.patch('/ads/:id', async (req, res, next) => {
   }
 });
 
-router.get('/complaints', async (_req, res, next) => {
+router.get('/complaints', adminOnly, async (_req, res, next) => {
   try {
     const [complaints, users] = await Promise.all([store.getAll('complaints'), store.getAll('users')]);
     const userMap = Object.fromEntries(users.map((u) => [u.id, u]));
@@ -504,7 +517,7 @@ router.get('/complaints', async (_req, res, next) => {
   }
 });
 
-router.patch('/complaints/:id', async (req, res, next) => {
+router.patch('/complaints/:id', adminOnly, async (req, res, next) => {
   try {
     const { status, admin_notes } = req.body;
     const updated = await store.update('complaints', req.params.id, { status, admin_notes });
@@ -515,7 +528,7 @@ router.patch('/complaints/:id', async (req, res, next) => {
   }
 });
 
-router.get('/settings', async (_req, res, next) => {
+router.get('/settings', adminOnly, async (_req, res, next) => {
   try {
     const settings = await store.getSettings();
     res.json({ settings });
@@ -524,7 +537,7 @@ router.get('/settings', async (_req, res, next) => {
   }
 });
 
-router.patch('/settings', async (req, res, next) => {
+router.patch('/settings', adminOnly, async (req, res, next) => {
   try {
     const updated = await store.updateSettings(req.body);
     res.json({ settings: updated });

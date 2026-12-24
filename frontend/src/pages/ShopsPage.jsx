@@ -49,6 +49,9 @@ export default function ShopsPage() {
       .finally(() => setLoading(false));
   }, [town, category, search]);
 
+  const selectedCategoryObj = categories.find((c) => c.slug === category || c.id === category);
+  const isCategoryDisabled = selectedCategoryObj && selectedCategoryObj.is_active === false;
+
   const selectCategory = (slug) => {
     setCategory(slug);
     const next = new URLSearchParams(searchParams);
@@ -87,7 +90,22 @@ export default function ShopsPage() {
         </div>
       </div>
 
-      {loading ? (
+      {isCategoryDisabled ? (
+        <div className="rounded-3xl border border-rose-200 bg-rose-50 p-8 text-center">
+          <h2 className="text-lg font-extrabold text-rose-800">
+            {selectedCategoryObj.name_en} is Temporarily Unavailable
+          </h2>
+          <p className="mt-1 text-xs text-rose-700">
+            This category is currently turned off by the TownKart admin. Please check back soon or call 8105682862.
+          </p>
+          <a
+            href="tel:+918105682862"
+            className="mt-4 inline-block rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+          >
+            Call 8105682862
+          </a>
+        </div>
+      ) : loading ? (
         <LoadingState message={t.loading} />
       ) : (
         <>

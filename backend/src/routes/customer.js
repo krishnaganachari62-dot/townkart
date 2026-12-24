@@ -9,8 +9,10 @@ const router = express.Router();
 const createOrderSchema = z.object({
   shop_id: z.string().min(1),
   fulfillment_type: z.enum(['delivery', 'pickup']),
-  payment_method: z.enum(['cod', 'pay_at_shop', 'upi_demo']).default('cod'),
+  payment_method: z.enum(['cod', 'pay_at_shop', 'upi_online', 'upi_demo']).default('cod'),
   delivery_address: z.string().max(300).optional().default(''),
+  customer_lat: z.number().min(-90).max(90).optional().nullable(),
+  customer_lng: z.number().min(-180).max(180).optional().nullable(),
   customer_phone: z.string().regex(/^[6-9]\d{9}$/, 'Valid 10-digit phone required'),
   notes: z.string().max(300).optional().default(''),
   items: z
@@ -34,11 +36,15 @@ router.use(requireAuth, requireRole('customer', 'admin'));
 
 router.post('/orders', validateBody(createOrderSchema), async (req, res, next) => {
   try {
-    const { shop_id, fulfillment_type, payment_method, delivery_address, customer_phone, notes, items } = req.body;
+    const { shop_id, fulfillment_type, payment_method, delivery_address, customer_phone, notes, items, customer_lat, customer_lng } = req.body;
 
     const shop = await store.findOne('shops', (s) => s.id === shop_id && s.is_approved);
     if (!shop) {
       return res.status(404).json({ error: 'Selected shop not found or unavailable.' });
+    }
+    const shopCategory = await store.findOne('categories', (c) => c.id === shop.category_id);
+    if (shopCategory && shopCategory.is_active === false) {
+      return res.status(400).json({ error: `${shopCategory.name_en} is temporarily unavailable.` });
     }
     if (!shop.is_open) {
       return res.status(400).json({ error: 'This shop is currently closed.' });
@@ -78,9 +84,9 @@ router.post('/orders', validateBody(createOrderSchema), async (req, res, next) =
       });
     }
 
-    if (subtotal < Number(shop.min_order_amount || 0)) {
+    if (subtotal < 10) {
       return res.status(400).json({
-        error: `Minimum order amount for ${shop.name} is ₹${shop.min_order_amount}.`,
+        error: 'Minimum order amount is ₹10.',
       });
     }
 
@@ -94,12 +100,18 @@ router.post('/orders', validateBody(createOrderSchema), async (req, res, next) =
 
     const settings = await store.getSettings();
     const commissionRate = Number(settings.commission_rate_pct ?? 5);
-    const deliveryFee = fulfillment_type === 'delivery' ? Number(shop.delivery_fee || 0) : 0;
+    let deliveryFee = 0;
+    if (fulfillment_type === 'delivery') {
+      if (subtotal < 50) deliveryFee = 20;
+      else if (subtotal < 100) deliveryFee = 10;
+      else deliveryFee = Number(shop.delivery_fee || 0);
+    }
     const total = subtotal + deliveryFee;
     const commissionInr = Number(((subtotal * commissionRate) / 100).toFixed(2));
 
     const existingOrders = await store.getAll('orders');
-    const orderNum = `SL-${new Date().getFullYear()}-${1001 + existingOrders.length}`;
+    const orderNum = `TK-${new Date().getFullYear()}-${1001 + existingOrders.length}`;
+    const hasGps = typeof customer_lat === 'number' && typeof customer_lng === 'number';
 
     const order = {
       id: newId('ord'),
@@ -110,13 +122,16 @@ router.post('/orders', validateBody(createOrderSchema), async (req, res, next) =
       fulfillment_type,
       status: 'PLACED',
       payment_method,
-      payment_status: payment_method === 'upi_demo' ? 'paid_demo' : 'pending',
+      payment_status: payment_method === 'upi_online' || payment_method === 'upi_demo' ? 'paid' : 'pending',
       subtotal_inr: subtotal,
       delivery_fee_inr: deliveryFee,
       total_inr: total,
       commission_rate_pct: commissionRate,
       commission_inr: commissionInr,
       delivery_address: fulfillment_type === 'delivery' ? delivery_address.trim() : 'Self Pickup at Shop',
+      customer_lat: hasGps ? customer_lat : null,
+      customer_lng: hasGps ? customer_lng : null,
+      customer_location_url: hasGps ? `https://www.google.com/maps?q=${customer_lat},${customer_lng}` : '',
       customer_phone,
       notes: notes || '',
       eta_minutes: fulfillment_type === 'delivery' ? 35 : 20,

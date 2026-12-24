@@ -10,6 +10,8 @@ router.get('/config', async (_req, res, next) => {
     res.json({
       platform_name: 'TownKart',
       owner: 'Krishna Ranganath Ganachari',
+      support_phone: '8105682862',
+      recovery_email: 'tablepilotofficial@gmail.com',
       data_mode: env.dataMode,
       active_towns: settings.active_towns || ['Guledgudda', 'Bagalkot', 'Vijayapura', 'Hubli-Dharwad'],
       subscription_plans: settings.subscription_plans || {},
@@ -22,10 +24,8 @@ router.get('/config', async (_req, res, next) => {
 router.get('/categories', async (_req, res, next) => {
   try {
     const categories = await store.getAll('categories');
-    const active = categories
-      .filter((c) => c.is_active)
-      .sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
-    res.json({ categories: active });
+    const sorted = [...categories].sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
+    res.json({ categories: sorted });
   } catch (err) {
     next(err);
   }
@@ -150,6 +150,17 @@ router.get('/ads', async (req, res, next) => {
       active = active.filter((a) => a.town.toLowerCase() === String(town).toLowerCase());
     }
     res.json({ ads: active });
+  } catch (err) {
+    next(err);
+  }
+});
+
+
+router.get('/notifications', async (_req, res, next) => {
+  try {
+    const notifications = (await store.getAll('notifications')) || [];
+    const sorted = [...notifications].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 15);
+    res.json({ notifications: sorted });
   } catch (err) {
     next(err);
   }

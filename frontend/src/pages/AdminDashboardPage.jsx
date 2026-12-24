@@ -519,6 +519,9 @@ export default function AdminDashboardPage() {
                       <strong>{o.customer_name}</strong> ({o.customer_mobile}) • {o.shop_name} • {formatDateTime(o.created_at)}
                     </p>
                     <p className="mt-1 text-xs text-slate-500">Address: {o.delivery_address}</p>
+                    {o.customer_location_url && (
+                      <a href={o.customer_location_url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 hover:bg-sky-100">📍 Open Customer GPS on Maps</a>
+                    )}
                     <p className="mt-1 text-xs font-semibold text-slate-800">
                       Items: {o.items?.map((i) => `${i.product_name} × ${i.quantity}`).join(', ')}
                     </p>

@@ -29,6 +29,8 @@ export default function Navbar() {
   const panelLink =
     user?.role === 'admin'
       ? { to: '/admin', label: t.adminPanel, icon: ShieldCheck }
+      : user?.role === 'manager'
+      ? { to: '/manager', label: 'Orders Manager', icon: ShieldCheck }
       : user?.role === 'delivery'
       ? { to: '/delivery', label: t.deliveryPanel, icon: Truck }
       : null;

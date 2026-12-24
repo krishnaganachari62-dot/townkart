@@ -18,6 +18,7 @@ import ProfilePage from './pages/ProfilePage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import DeliveryDashboardPage from './pages/DeliveryDashboardPage';
+import ManagerDashboardPage from './pages/ManagerDashboardPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 
 export default function App() {
@@ -71,6 +72,14 @@ export default function App() {
                       }
                     />
                     <Route
+                      path="/manager"
+                      element={
+                        <ProtectedRoute roles={['manager', 'admin']}>
+                          <ManagerDashboardPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
                       path="/admin"
                       element={
                         <ProtectedRoute roles={['admin']}>
@@ -78,7 +87,6 @@ export default function App() {
                         </ProtectedRoute>
                       }
                     />
-                    {/* Redirect old /merchant route to home */}
                     <Route path="/merchant" element={<Navigate to="/" replace />} />
                   </Routes>
                 </main>
