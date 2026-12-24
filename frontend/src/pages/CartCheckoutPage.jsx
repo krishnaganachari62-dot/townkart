@@ -15,7 +15,9 @@ export default function CartCheckoutPage() {
   const { cart, subtotal, updateQty, clearCart } = useCart();
   const items = cart?.items || [];
   const shop = cart?.shop || null;
-  const { user, isAuthenticated } = useAuth();
+ const { user } = useAuth();
+const isAuthenticated = Boolean(user);
+
   const navigate = useNavigate();
 
   const [fulfillmentType, setFulfillmentType] = useState('pickup');
