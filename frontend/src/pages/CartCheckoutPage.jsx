@@ -12,7 +12,9 @@ const MERCHANT_NAME = 'TownKart Guledgudd';
 const PAYMENT_SECONDS = 120;
 
 export default function CartCheckoutPage() {
-  const { items, shop, subtotal, updateQty, removeItem, clearCart } = useCart();
+  const { cart, subtotal, updateQty, clearCart } = useCart();
+  const items = cart?.items || [];
+  const shop = cart?.shop || null;
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
@@ -190,7 +192,7 @@ export default function CartCheckoutPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => updateQty(product.id, quantity - 1)}
+                  onClick={() => updateQty(product.id, -1)}
                   className="h-8 w-8 rounded-lg bg-slate-100 font-bold hover:bg-slate-200"
                 >
                   −
@@ -198,14 +200,14 @@ export default function CartCheckoutPage() {
                 <span className="w-6 text-center text-sm font-bold">{quantity}</span>
                 <button
                   type="button"
-                  onClick={() => updateQty(product.id, quantity + 1)}
+                  onClick={() => updateQty(product.id, 1)}
                   className="h-8 w-8 rounded-lg bg-slate-100 font-bold hover:bg-slate-200"
                 >
                   +
                 </button>
                 <button
                   type="button"
-                  onClick={() => removeItem(product.id)}
+                  onClick={() => updateQty(product.id, -quantity)}
                   className="ml-1 rounded-lg p-1.5 text-rose-500 hover:bg-rose-50"
                 >
                   <Trash2 className="h-4 w-4" />
